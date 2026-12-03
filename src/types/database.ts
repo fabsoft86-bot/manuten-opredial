@@ -1,3 +1,10 @@
+import type { MaintenanceCategory } from '../core/catalog/maintenance';
+import type { GuidedAnswers } from '../core/rules/generateDescription';
+// Gerado por `supabase gen types typescript --local`. Não editar à mão.
+import type { Database } from './supabase';
+
+type Tables = Database['public']['Tables'];
+
 export type UserRole = 'admin' | 'manager' | 'technician' | 'viewer';
 export type WorkOrderStatus =
   | 'draft'
@@ -9,44 +16,27 @@ export type WorkOrderStatus =
 export type WorkOrderPriority = 'low' | 'normal' | 'high' | 'urgent';
 export type SyncStatus = 'synced' | 'pending_created' | 'pending_updated';
 
-export interface Tenant {
-  id: string;
-  name: string;
-  created_at: string;
-}
+export type Tenant = Tables['tenants']['Row'];
 
-export interface Profile {
-  id: string;
-  tenant_id: string;
-  role: UserRole;
-  full_name: string | null;
-  created_at: string;
-}
+// Colunas com CHECK chegam como `string` no tipo gerado; aqui são restringidas.
+export type Profile = Omit<Tables['profiles']['Row'], 'role'> & { role: UserRole };
 
-export interface Property {
-  id: string;
-  tenant_id: string;
-  name: string;
-  address: string | null;
-  created_at: string;
-}
+export type Property = Tables['properties']['Row'];
 
 export interface LocalProperty extends Property {
   sync_status: SyncStatus;
   last_modified: string;
 }
 
-export interface WorkOrder {
-  id: string;
-  tenant_id: string;
-  property_id: string | null;
-  title: string;
-  description: string | null;
+export type WorkOrder = Omit<
+  Tables['work_orders']['Row'],
+  'status' | 'priority' | 'category' | 'guided'
+> & {
   status: WorkOrderStatus;
   priority: WorkOrderPriority;
-  created_at: string;
-  updated_at: string;
-}
+  category: MaintenanceCategory | null;
+  guided: GuidedAnswers | null;
+};
 
 export interface LocalWorkOrderDraft extends WorkOrder {
   sync_status: SyncStatus;

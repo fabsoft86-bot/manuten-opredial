@@ -4,7 +4,7 @@
  */
 
 /** Respostas do formulário guiado (gravadas em work_orders.guided). */
-export interface GuidedAnswers {
+export type GuidedAnswers = {
   environment: string;
   item: string;
   situation: string;
@@ -13,7 +13,7 @@ export interface GuidedAnswers {
   checklist: string[];
   /** Observação livre adicional. */
   notes: string;
-}
+};
 
 export const DEFAULT_LOCATION = 'local informado';
 
@@ -36,6 +36,24 @@ export function generateDescription(input: DescriptionInput): string {
     checkedText +
     notesText
   );
+}
+
+/** Lê o jsonb vindo do banco; formato inesperado vira null. */
+export function parseGuided(value: unknown): GuidedAnswers | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  const text = (key: string) => (typeof record[key] === 'string' ? (record[key] as string) : '');
+
+  return {
+    environment: text('environment'),
+    item: text('item'),
+    situation: text('situation'),
+    action: text('action'),
+    checklist: Array.isArray(record.checklist)
+      ? record.checklist.filter((entry): entry is string => typeof entry === 'string')
+      : [],
+    notes: text('notes'),
+  };
 }
 
 /** Título sugerido: "Item: situação" (ex.: "Torneira: está vazando"). */
