@@ -6,6 +6,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { TenantSelector } from '../TenantSelector';
 import { WorkOrderForm } from './WorkOrderForm';
+import { categoryLabels } from '../../core/catalog/maintenance';
+import { formatDueDate } from '../../core/utils/date';
 import { useTenantContext, type TenantRole } from '../../contexts/TenantContext';
 import { clearIdentity } from '../../lib/offlineIdentity';
 import { supabase } from '../../lib/supabase/client';
@@ -106,6 +108,8 @@ export function WorkOrderManager() {
     title: '',
     description: '',
     priority: 'normal' as WorkOrderPriority,
+    assignee_name: '',
+    due_date: '',
   });
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<WorkOrderStatus | 'all'>('all');
@@ -351,6 +355,8 @@ export function WorkOrderManager() {
       title: workOrder.title,
       description: workOrder.description ?? '',
       priority: workOrder.priority,
+      assignee_name: workOrder.assignee_name ?? '',
+      due_date: workOrder.due_date ?? '',
     });
   };
 
@@ -367,6 +373,8 @@ export function WorkOrderManager() {
         title: editForm.title.trim(),
         description: editForm.description.trim() || null,
         priority: editForm.priority,
+        assignee_name: editForm.assignee_name.trim() || null,
+        due_date: editForm.due_date || null,
       });
       if (!updatedOrder) {
         throw new Error('Ordem de serviço não encontrada no armazenamento local.');
@@ -498,6 +506,9 @@ export function WorkOrderManager() {
       'Endereço',
       'Criada em',
       'Atualizada em',
+      'Categoria',
+      'Responsável',
+      'Prazo',
     ];
     const records = visibleWorkOrders.map((workOrder) => {
       const property = workOrder.property_id
@@ -513,6 +524,9 @@ export function WorkOrderManager() {
         property?.address ?? '',
         new Date(workOrder.created_at).toLocaleString('pt-BR'),
         new Date(workOrder.updated_at).toLocaleString('pt-BR'),
+        workOrder.category ? categoryLabels[workOrder.category] : '',
+        workOrder.assignee_name ?? '',
+        formatDueDate(workOrder.due_date),
       ];
     });
     const csvRows = [headers, ...records].map((record) =>
@@ -959,6 +973,35 @@ export function WorkOrderManager() {
                             ))}
                           </select>
                         </div>
+                        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px]">
+                          <div>
+                            <label htmlFor={`edit-assignee-${item.id}`} className="mb-1.5 block text-sm text-slate-300">
+                              Responsável
+                            </label>
+                            <input
+                              id={`edit-assignee-${item.id}`}
+                              value={editForm.assignee_name}
+                              onChange={(event) =>
+                                setEditForm((current) => ({ ...current, assignee_name: event.target.value }))
+                              }
+                              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none focus:border-cyan-400"
+                            />
+                          </div>
+                          <div>
+                            <label htmlFor={`edit-due-date-${item.id}`} className="mb-1.5 block text-sm text-slate-300">
+                              Prazo
+                            </label>
+                            <input
+                              id={`edit-due-date-${item.id}`}
+                              type="date"
+                              value={editForm.due_date}
+                              onChange={(event) =>
+                                setEditForm((current) => ({ ...current, due_date: event.target.value }))
+                              }
+                              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none [color-scheme:dark] focus:border-cyan-400"
+                            />
+                          </div>
+                        </div>
                         <div className="flex flex-wrap gap-2">
                           <button
                             type="submit"
@@ -988,6 +1031,17 @@ export function WorkOrderManager() {
                           {item.property_id && propertyById.has(item.property_id) ? (
                             <p className="text-xs text-slate-400">
                               Imóvel: {propertyById.get(item.property_id)?.name}
+                            </p>
+                          ) : null}
+                          {item.category || item.assignee_name || item.due_date ? (
+                            <p className="text-xs text-slate-400">
+                              {[
+                                item.category ? `Categoria: ${categoryLabels[item.category]}` : null,
+                                item.assignee_name ? `Responsável: ${item.assignee_name}` : null,
+                                item.due_date ? `Prazo: ${formatDueDate(item.due_date)}` : null,
+                              ]
+                                .filter(Boolean)
+                                .join(' • ')}
                             </p>
                           ) : null}
                         </div>
