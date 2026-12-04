@@ -10,9 +10,15 @@ Branch `feat/sprint1-chamado-guiado` (PR #1). **O código da Sprint 1 está escr
 
 **Feito:** Vitest no CI; catálogo e descrição gerada (`src/core/`); `WorkOrderForm`; formulário guiado, checklist, responsável e prazo; fotos online (até 3 por OS no total, "Problema" ou "Depois do serviço", comprimidas no navegador, bucket privado `work-order-media`, tabela `work_order_media`, sem fila offline).
 
-**Verificado em 2026-12-04:** `tsc`, lint, 37 testes Vitest, build, 33 testes pgTAP, `db lint` e envio/link/exclusão pela API de Storage local com dois clientes.
+**Formulário em passo a passo (aprovado pelo usuário em 2026-12-04):** "Novo chamado" no topo abre uma tela cheia com uma pergunta por vez (tipo, imóvel se houver mais de um, onde, item, o que aconteceu) e uma tela final (resumo, checklist, foto, "Mais opções"). Onde, item e situação não vêm marcados; só a ação recomendada. Chamado novo sempre tem categoria. A primeira versão, com todos os botões numa tela só, foi achada complicada: preferir telas enxutas.
 
-**Não verificado:** as telas no navegador (formulário com foto, botão "Fotos", caso offline) e foto em celular real (inclusive iPhone).
+**Ideia ainda não aprovada:** deixar na tela principal só "Novo chamado" e a lista, levando imóveis e métricas para uma área do gestor.
+
+**Teste na tela sem tocar no banco oficial:** `supabase start`, criar usuário no banco local e rodar `npm run build && npm start -- -p 3001` com `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_ANON_KEY` do `supabase status`. Refaça o build depois, porque essas variáveis ficam gravadas nele.
+
+**Verificado em 2026-12-04:** `tsc`, lint, 38 testes Vitest, build, 33 testes pgTAP, `db lint` e envio/link/exclusão pela API de Storage local com dois clientes.
+
+**Não confirmado:** o roteiro completo no navegador (botão "Fotos", limite de fotos, caso offline) e foto em celular real (inclusive iPhone).
 
 **Falta:**
 1. O usuário rodar `npx supabase login`, `npx supabase link --project-ref gofinznitroahbspsrqn` e `npx supabase migration list`, e conferir o resultado **antes** do push. Se 001–004 não estiverem no histórico remoto: `migration repair --status applied`.

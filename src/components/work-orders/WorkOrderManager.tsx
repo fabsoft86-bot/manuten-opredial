@@ -98,6 +98,7 @@ export function WorkOrderManager() {
   const [isOnline, setIsOnline] = useState(false);
   const syncInFlightRef = useRef<{ tenantId: string; promise: Promise<void> } | null>(null);
   const [dataError, setDataError] = useState<string | null>(null);
+  const [isFormOpen, setIsFormOpen] = useState(false);
   const [photoNotice, setPhotoNotice] = useState<string | null>(null);
   const [newOrderPropertyId, setNewOrderPropertyId] = useState('');
   const [propertyForm, setPropertyForm] = useState({ name: '', address: '' });
@@ -595,6 +596,15 @@ export function WorkOrderManager() {
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
+              {canManageWorkOrders ? (
+                <button
+                  type="button"
+                  onClick={() => setIsFormOpen(true)}
+                  className="w-full rounded-xl bg-violet-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-400 sm:w-auto"
+                >
+                  Novo chamado
+                </button>
+              ) : null}
               <TenantSelector tenants={tenants} />
               {user ? (
                 <div className="min-w-0 px-1 text-right">
@@ -842,7 +852,7 @@ export function WorkOrderManager() {
           </div>
         </section>
 
-        <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
+        <div className="grid gap-6">
           <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 shadow-lg shadow-slate-950/30">
             <div className="mb-4 space-y-3">
               <div className="flex items-center justify-between">
@@ -1148,24 +1158,34 @@ export function WorkOrderManager() {
             )}
           </section>
 
-          {canManageWorkOrders ? (
-            <aside className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 shadow-lg shadow-slate-950/30">
-            <WorkOrderForm
-              tenantId={tenant_id}
-              properties={properties}
-              propertyId={newOrderPropertyId}
-              onPropertyIdChange={setNewOrderPropertyId}
-              onCreated={(newOrder, photos) => void handleCreated(newOrder, photos)}
-              onError={setDataError}
-            />
-            </aside>
-          ) : (
+          {canManageWorkOrders ? null : (
             <aside className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 text-sm text-slate-400">
               Seu perfil permite consultar as ordens, mas não criá-las nem editá-las.
             </aside>
           )}
         </div>
       </div>
+
+      {canManageWorkOrders ? (
+        // Fica montado quando fechado, para não perder as respostas.
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Novo chamado"
+          hidden={!isFormOpen}
+          className="fixed inset-0 z-50 overflow-y-auto bg-slate-950"
+        >
+          <WorkOrderForm
+            tenantId={tenant_id}
+            properties={properties}
+            propertyId={newOrderPropertyId}
+            onPropertyIdChange={setNewOrderPropertyId}
+            onCreated={(newOrder, photos) => void handleCreated(newOrder, photos)}
+            onError={setDataError}
+            onClose={() => setIsFormOpen(false)}
+          />
+        </div>
+      ) : null}
     </main>
   );
 }

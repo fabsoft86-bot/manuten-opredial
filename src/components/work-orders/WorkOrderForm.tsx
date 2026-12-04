@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import {
   MAINTENANCE_CATEGORIES,
@@ -8,7 +8,7 @@ import {
   getChecklist,
   getGuidedOptions,
   getRoutingSuggestion,
-  isMaintenanceCategory,
+  type MaintenanceCategory,
 } from '../../core/catalog/maintenance';
 import { MAX_PHOTOS_PER_WORK_ORDER } from '../../core/rules/photos';
 import type { GuidedAnswers } from '../../core/rules/generateDescription';
@@ -24,18 +24,53 @@ interface WorkOrderFormProps {
   onPropertyIdChange: (propertyId: string) => void;
   onCreated: (workOrder: LocalWorkOrderDraft, photos: File[]) => void;
   onError: (message: string | null) => void;
+  /** Fecha a tela do chamado, mantendo o que já foi respondido. */
+  onClose: () => void;
 }
 
 const fieldClass =
   'w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white outline-none transition focus:border-cyan-400';
 const labelClass = 'mb-1.5 block text-sm text-slate-300';
 
-const guidedQuestions = [
-  { key: 'environment', label: 'Onde exatamente?' },
-  { key: 'item', label: 'Em qual item?' },
-  { key: 'situation', label: 'O que aconteceu?' },
-  { key: 'action', label: 'O que precisa ser feito?' },
-] as const;
+/** Pergunta de uma tela: tocar numa opção responde e avança. */
+function Choices({
+  options,
+  value,
+  onSelect,
+}: {
+  options: readonly { value: string; label: string }[];
+  value: string;
+  onSelect: (value: string) => void;
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={value === option.value}
+          onClick={() => onSelect(option.value)}
+          className={`min-h-20 rounded-2xl border px-3 py-4 text-base font-medium transition hover:border-cyan-400 ${
+            value === option.value
+              ? 'border-cyan-400 bg-cyan-500/15 text-cyan-100'
+              : 'border-slate-700 bg-slate-900 text-slate-100'
+          }`}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const questions = {
+  category: 'Qual é o problema?',
+  property: 'Em qual imóvel?',
+  environment: 'Onde exatamente?',
+  item: 'Em qual item?',
+  situation: 'O que aconteceu?',
+  review: 'Confira e envie',
+} as const;
 
 export function WorkOrderForm({
   tenantId,
@@ -44,15 +79,35 @@ export function WorkOrderForm({
   onPropertyIdChange,
   onCreated,
   onError,
+  onClose,
 }: WorkOrderFormProps) {
   const [draft, setDraft] = useState(emptyDraft);
   const [priority, setPriority] = useState<WorkOrderPriority>('normal');
   const [photos, setPhotos] = useState<File[]>([]);
-  const photoInputRef = useRef<HTMLInputElement>(null);
+  const [showMore, setShowMore] = useState(false);
+  const [stepIndex, setStepIndex] = useState(0);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  const onlyPropertyId = properties.length === 1 ? properties[0].id : '';
+  useEffect(() => {
+    if (onlyPropertyId && !propertyId) onPropertyIdChange(onlyPropertyId);
+  }, [onlyPropertyId, propertyId, onPropertyIdChange]);
 
   const location = properties.find((property) => property.id === propertyId)?.name ?? null;
   const values = resolveDraft(draft, location);
   const options = draft.category ? getGuidedOptions(draft.category) : null;
+
+  const steps: (keyof typeof questions)[] = [
+    'category',
+    ...(properties.length > 1 ? (['property'] as const) : []),
+    'environment',
+    'item',
+    'situation',
+    'review',
+  ];
+  const step = steps[Math.min(stepIndex, steps.length - 1)];
+  const next = () => setStepIndex((current) => current + 1);
+  const back = () => (stepIndex === 0 ? onClose() : setStepIndex(stepIndex - 1));
 
   const setAnswers = (answers: Partial<GuidedAnswers>) =>
     setDraft((current) => ({ ...current, guided: { ...current.guided, ...answers } }));
@@ -68,6 +123,14 @@ export function WorkOrderForm({
         ),
       },
     }));
+
+  const addPhotos = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const added = Array.from(input.files ?? []);
+    // Limpa o campo para permitir tirar outra foto em seguida.
+    input.value = '';
+    setPhotos((current) => [...current, ...added].slice(0, MAX_PHOTOS_PER_WORK_ORDER));
+  };
 
   const handleCreate = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -91,76 +154,99 @@ export function WorkOrderForm({
       setPriority('normal');
       onPropertyIdChange('');
       setPhotos([]);
-      if (photoInputRef.current) photoInputRef.current.value = '';
+      setShowMore(false);
+      setStepIndex(0);
+      setSaveError(null);
       onCreated(newOrder, photos);
       onError(null);
+      onClose();
     } catch (error) {
-      onError(error instanceof Error ? error.message : 'Não foi possível salvar a ordem localmente.');
+      setSaveError(error instanceof Error ? error.message : 'Não foi possível salvar a ordem localmente.');
     }
   };
 
   return (
-    <>
-      <h2 className="mb-4 text-xl font-semibold text-white">Nova Ordem de Serviço</h2>
-      <form onSubmit={handleCreate} className="space-y-4">
-        <div>
-          <label htmlFor="property-id" className={labelClass}>Imóvel</label>
-          <select
-            id="property-id"
-            value={propertyId}
-            onChange={(event) => onPropertyIdChange(event.target.value)}
-            className={fieldClass}
-          >
-            <option value="">Sem imóvel vinculado</option>
-            {properties.map((property) => (
-              <option key={property.id} value={property.id}>
-                {property.name}
-              </option>
-            ))}
-          </select>
+    <div className="mx-auto flex min-h-full max-w-md flex-col px-4 py-5">
+      <div className="mb-6 flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={back}
+          className="rounded-lg px-2 py-2 text-sm text-slate-300 hover:text-white"
+        >
+          ← {stepIndex === 0 ? 'Fechar' : 'Voltar'}
+        </button>
+        <div aria-label={`Passo ${stepIndex + 1} de ${steps.length}`} className="flex gap-1.5">
+          {steps.map((name, index) => (
+            <span
+              key={name}
+              className={`h-2 w-2 rounded-full ${index <= stepIndex ? 'bg-cyan-400' : 'bg-slate-700'}`}
+            />
+          ))}
         </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Fechar chamado"
+          className="rounded-lg px-2 py-2 text-sm text-slate-300 hover:text-white"
+        >
+          ✕
+        </button>
+      </div>
 
-        <div>
-          <label htmlFor="category" className={labelClass}>Categoria</label>
-          <select
-            id="category"
-            value={draft.category ?? ''}
-            onChange={(event) => {
-              const { value } = event.target;
-              setDraft((current) =>
-                selectCategory(current, isMaintenanceCategory(value) ? value : null),
-              );
-            }}
-            className={fieldClass}
-          >
-            <option value="">Escolher (preenchimento guiado)</option>
-            {MAINTENANCE_CATEGORIES.map((category) => (
-              <option key={category} value={category}>
-                {categoryLabels[category]}
-              </option>
-            ))}
-          </select>
-        </div>
+      <h2 className="mb-5 text-2xl font-semibold text-white">{questions[step]}</h2>
 
-        {options ? (
-          <>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
-              {guidedQuestions.map(({ key, label }) => (
-                <div key={key}>
-                  <label htmlFor={`guided-${key}`} className={labelClass}>{label}</label>
-                  <select
-                    id={`guided-${key}`}
-                    value={draft.guided[key]}
-                    onChange={(event) => setAnswers({ [key]: event.target.value })}
-                    className={fieldClass}
-                  >
-                    {options[key].map((option) => (
-                      <option key={option} value={option}>{option}</option>
-                    ))}
-                  </select>
-                </div>
-              ))}
-            </div>
+      {step === 'category' ? (
+        <Choices
+          options={MAINTENANCE_CATEGORIES.map((category) => ({
+            value: category,
+            label: categoryLabels[category],
+          }))}
+          value={draft.category ?? ''}
+          onSelect={(value) => {
+            // Voltar e tocar na mesma categoria não apaga as respostas.
+            if (value !== draft.category) {
+              setDraft((current) => selectCategory(current, value as MaintenanceCategory));
+            }
+            next();
+          }}
+        />
+      ) : null}
+
+      {step === 'property' ? (
+        <Choices
+          options={[
+            ...properties.map((property) => ({ value: property.id, label: property.name })),
+            { value: '', label: 'Sem imóvel' },
+          ]}
+          value={propertyId}
+          onSelect={(value) => {
+            onPropertyIdChange(value);
+            next();
+          }}
+        />
+      ) : null}
+
+      {options && (step === 'environment' || step === 'item' || step === 'situation') ? (
+        <Choices
+          options={options[step].map((option) => ({ value: option, label: option }))}
+          value={draft.guided[step]}
+          onSelect={(value) => {
+            setAnswers({ [step]: value });
+            next();
+          }}
+        />
+      ) : null}
+
+      {step === 'review' && draft.category && options ? (
+        <form onSubmit={handleCreate} className="space-y-5">
+          <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4">
+            <p className="text-lg font-medium text-white">{values.title}</p>
+            <p className="mt-1 text-sm text-slate-400">
+              {[categoryLabels[draft.category], draft.guided.environment, location]
+                .filter(Boolean)
+                .join(' • ')}
+            </p>
+          </div>
 
             <fieldset className="space-y-2 rounded-xl border border-slate-800 p-3">
               <legend className="px-1 text-sm text-slate-300">
@@ -179,19 +265,64 @@ export function WorkOrderForm({
               ))}
             </fieldset>
 
-            <div>
-              <label htmlFor="guided-notes" className={labelClass}>Observação adicional</label>
-              <input
-                id="guided-notes"
-                value={draft.guided.notes}
-                onChange={(event) => setAnswers({ notes: event.target.value })}
-                className={fieldClass}
-                placeholder="Opcional"
-              />
-            </div>
-          </>
-        ) : null}
+        <div>
+          <label
+            className={`flex cursor-pointer items-center justify-center rounded-xl border border-dashed border-slate-600 px-4 py-4 text-sm font-semibold text-slate-200 transition hover:border-cyan-400 focus-within:border-cyan-400 ${
+              photos.length >= MAX_PHOTOS_PER_WORK_ORDER ? 'pointer-events-none opacity-50' : ''
+            }`}
+          >
+            📷 Adicionar foto ({photos.length}/{MAX_PHOTOS_PER_WORK_ORDER})
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              disabled={photos.length >= MAX_PHOTOS_PER_WORK_ORDER}
+              onChange={addPhotos}
+              className="sr-only"
+            />
+          </label>
+          {photos.length > 0 ? (
+            <ul className="mt-2 space-y-1 text-xs text-slate-400">
+              {photos.map((photo, index) => (
+                <li key={`${photo.name}-${index}`} className="flex justify-between gap-2">
+                  <span className="truncate">{photo.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => setPhotos((current) => current.filter((_, i) => i !== index))}
+                    className="text-rose-300 hover:text-rose-200"
+                  >
+                    Remover
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
 
+        <details
+          open={showMore}
+          onToggle={(event) => setShowMore(event.currentTarget.open)}
+          // Campo obrigatório vazio aqui dentro: abre para o aviso aparecer.
+          onInvalidCapture={(event) => {
+            event.currentTarget.open = true;
+          }}
+          className="rounded-xl border border-slate-800 p-3"
+        >
+          <summary className="cursor-pointer text-sm font-medium text-slate-200">Mais opções</summary>
+          <div className="mt-3 space-y-4">
+            <div>
+              <label htmlFor="guided-action" className={labelClass}>O que precisa ser feito?</label>
+              <select
+                id="guided-action"
+                value={draft.guided.action}
+                onChange={(event) => setAnswers({ action: event.target.value })}
+                className={fieldClass}
+              >
+                {options.action.map((option) => (
+                  <option key={option} value={option}>{option}</option>
+                ))}
+              </select>
+            </div>
         <div>
           <label htmlFor="title" className={labelClass}>Título</label>
           <input
@@ -225,6 +356,16 @@ export function WorkOrderForm({
             </button>
           ) : null}
         </div>
+            <div>
+              <label htmlFor="guided-notes" className={labelClass}>Observação adicional</label>
+              <input
+                id="guided-notes"
+                value={draft.guided.notes}
+                onChange={(event) => setAnswers({ notes: event.target.value })}
+                className={fieldClass}
+                placeholder="Opcional"
+              />
+            </div>
         <div>
           <label htmlFor="priority" className={labelClass}>Prioridade</label>
           <select
@@ -267,37 +408,20 @@ export function WorkOrderForm({
             />
           </div>
         </div>
-        <div>
-          <label htmlFor="photos" className={labelClass}>
-            Fotos do problema (até {MAX_PHOTOS_PER_WORK_ORDER})
-          </label>
-          <input
-            ref={photoInputRef}
-            id="photos"
-            type="file"
-            accept="image/*"
-            multiple
-            onChange={(event) =>
-              setPhotos(
-                Array.from(event.target.files ?? []).slice(0, MAX_PHOTOS_PER_WORK_ORDER),
-              )
-            }
-            className="w-full text-sm text-slate-300"
-          />
-          {photos.length > 0 ? (
-            <p className="mt-1 text-xs text-slate-400">
-              {photos.length} foto(s) selecionada(s). O envio precisa de internet.
-            </p>
-          ) : null}
-        </div>
-        <button
-          type="submit"
-          disabled={!tenantId}
-          className="w-full rounded-xl bg-violet-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-400 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400"
-        >
-          {tenantId ? 'Criar Ordem de Serviço' : 'Aguardando tenant'}
-        </button>
-      </form>
-    </>
+          </div>
+        </details>
+
+          {saveError ? <p role="alert" className="text-sm text-rose-300">{saveError}</p> : null}
+
+          <button
+            type="submit"
+            disabled={!tenantId}
+            className="w-full rounded-2xl bg-violet-500 px-4 py-4 text-base font-semibold text-white transition hover:bg-violet-400 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400"
+          >
+            {tenantId ? 'Enviar chamado' : 'Aguardando tenant'}
+          </button>
+        </form>
+      ) : null}
+    </div>
   );
 }

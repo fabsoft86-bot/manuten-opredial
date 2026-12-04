@@ -37,7 +37,10 @@ export const emptyDraft: WorkOrderDraft = {
   dueDate: '',
 };
 
-/** Troca a categoria: seleciona a 1ª opção de cada pergunta e limpa o checklist. */
+/**
+ * Troca a categoria: limpa as respostas e o checklist. Onde, item e situação são
+ * escolhidos pelo usuário; a ação recomendada já vem com a 1ª opção.
+ */
 export function selectCategory(
   draft: WorkOrderDraft,
   category: MaintenanceCategory | null,
@@ -51,9 +54,9 @@ export function selectCategory(
     ...draft,
     category,
     guided: {
-      environment: options.environment[0],
-      item: options.item[0],
-      situation: options.situation[0],
+      environment: '',
+      item: '',
+      situation: '',
       action: options.action[0],
       checklist: [],
       notes: draft.guided.notes,
