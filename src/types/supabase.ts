@@ -77,6 +77,32 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"work_order_media": {
+                  Row: {
+                    "created_at": string,"id": string,"kind": string,"storage_path": string,"tenant_id": string,"work_order_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"kind": string,"storage_path": string,"tenant_id": string,"work_order_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"kind"?: string,"storage_path"?: string,"tenant_id"?: string,"work_order_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "work_order_media_tenant_id_fkey"
+      columns: ["tenant_id"]
+isOneToOne: false
+      referencedRelation: "tenants"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "work_order_media_work_order_id_tenant_id_fkey"
+      columns: ["work_order_id","tenant_id"]
+isOneToOne: false
+      referencedRelation: "work_orders"
+      referencedColumns: ["id","tenant_id"]
+    }
+                  ]
                 },"work_orders": {
                   Row: {
                     "assignee_name": string | null,"category": string | null,"created_at": string,"description": string | null,"due_date": string | null,"guided": Json | null,"id": string,"priority": string,"property_id": string | null,"status": string,"tenant_id": string,"title": string,"updated_at": string

@@ -44,3 +44,7 @@ export interface LocalWorkOrderDraft extends WorkOrder {
 }
 
 export type OfflineWorkOrder = LocalWorkOrderDraft;
+
+export type PhotoKind = 'before' | 'after';
+
+export type WorkOrderMedia = Omit<Tables['work_order_media']['Row'], 'kind'> & { kind: PhotoKind };

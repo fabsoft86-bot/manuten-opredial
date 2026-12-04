@@ -1,7 +1,26 @@
 # HANDOFF — FixPro (Manutenção Predial)
 
 > Documento de passagem entre sessões do Claude Code. **Leia inteiro antes de agir.**
-> Última atualização: 2026-11-27 (fim da pausa: prioridade agora é o piloto com o primeiro cliente). Depois leia **`docs/PORTE_VERSAO_ANTIGA.md`** (o plano em vigor) e `docs/PLANEJAMENTO.md` (revisão r2, arquitetura e roadmap de longo prazo).
+> Última atualização: 2026-12-04. **Leia a seção 0 primeiro.** Contexto anterior: 2026-11-27 (fim da pausa: prioridade agora é o piloto com o primeiro cliente). Depois leia **`docs/PORTE_VERSAO_ANTIGA.md`** (o plano em vigor) e `docs/PLANEJAMENTO.md` (revisão r2, arquitetura e roadmap de longo prazo).
+
+---
+
+## 0. Estado da Sprint 1 (2026-12-04)
+Branch `feat/sprint1-chamado-guiado` (PR #1). **O código da Sprint 1 está escrito**; falta validar e publicar o banco.
+
+**Feito:** Vitest no CI; catálogo e descrição gerada (`src/core/`); `WorkOrderForm`; formulário guiado, checklist, responsável e prazo; fotos online (até 3 por OS no total, "Problema" ou "Depois do serviço", comprimidas no navegador, bucket privado `work-order-media`, tabela `work_order_media`, sem fila offline).
+
+**Verificado em 2026-12-04:** `tsc`, lint, 37 testes Vitest, build, 33 testes pgTAP, `db lint` e envio/link/exclusão pela API de Storage local com dois clientes.
+
+**Não verificado:** as telas no navegador (formulário com foto, botão "Fotos", caso offline) e foto em celular real (inclusive iPhone).
+
+**Falta:**
+1. O usuário rodar `npx supabase login`, `npx supabase link --project-ref gofinznitroahbspsrqn` e `npx supabase migration list`, e conferir o resultado **antes** do push. Se 001–004 não estiverem no histórico remoto: `migration repair --status applied`.
+2. `npx supabase db push` (leva as duas migrations novas: detalhes e fotos).
+3. Testar no navegador: criar OS com foto online; criar offline com foto (deve avisar); anexar e excluir pelo botão "Fotos"; quarta foto.
+4. Merge do PR #1.
+
+**Limitação conhecida:** apagar uma OS direto no banco remove as linhas das fotos, mas não os arquivos do Storage (o app não apaga OS).
 
 ---
 

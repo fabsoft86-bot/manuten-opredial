@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import {
   MAINTENANCE_CATEGORIES,
@@ -10,6 +10,7 @@ import {
   getRoutingSuggestion,
   isMaintenanceCategory,
 } from '../../core/catalog/maintenance';
+import { MAX_PHOTOS_PER_WORK_ORDER } from '../../core/rules/photos';
 import type { GuidedAnswers } from '../../core/rules/generateDescription';
 import { emptyDraft, resolveDraft, selectCategory } from '../../core/rules/workOrderDraft';
 import { workOrderRepository } from '../../services/workOrderRepository';
@@ -21,7 +22,7 @@ interface WorkOrderFormProps {
   /** Imóvel selecionado (controlado pelo pai: cadastrar um imóvel já o seleciona). */
   propertyId: string;
   onPropertyIdChange: (propertyId: string) => void;
-  onCreated: (workOrder: LocalWorkOrderDraft) => void;
+  onCreated: (workOrder: LocalWorkOrderDraft, photos: File[]) => void;
   onError: (message: string | null) => void;
 }
 
@@ -46,6 +47,8 @@ export function WorkOrderForm({
 }: WorkOrderFormProps) {
   const [draft, setDraft] = useState(emptyDraft);
   const [priority, setPriority] = useState<WorkOrderPriority>('normal');
+  const [photos, setPhotos] = useState<File[]>([]);
+  const photoInputRef = useRef<HTMLInputElement>(null);
 
   const location = properties.find((property) => property.id === propertyId)?.name ?? null;
   const values = resolveDraft(draft, location);
@@ -87,7 +90,9 @@ export function WorkOrderForm({
       setDraft(emptyDraft);
       setPriority('normal');
       onPropertyIdChange('');
-      onCreated(newOrder);
+      setPhotos([]);
+      if (photoInputRef.current) photoInputRef.current.value = '';
+      onCreated(newOrder, photos);
       onError(null);
     } catch (error) {
       onError(error instanceof Error ? error.message : 'Não foi possível salvar a ordem localmente.');
@@ -261,6 +266,29 @@ export function WorkOrderForm({
               className={`${fieldClass} [color-scheme:dark]`}
             />
           </div>
+        </div>
+        <div>
+          <label htmlFor="photos" className={labelClass}>
+            Fotos do problema (até {MAX_PHOTOS_PER_WORK_ORDER})
+          </label>
+          <input
+            ref={photoInputRef}
+            id="photos"
+            type="file"
+            accept="image/*"
+            multiple
+            onChange={(event) =>
+              setPhotos(
+                Array.from(event.target.files ?? []).slice(0, MAX_PHOTOS_PER_WORK_ORDER),
+              )
+            }
+            className="w-full text-sm text-slate-300"
+          />
+          {photos.length > 0 ? (
+            <p className="mt-1 text-xs text-slate-400">
+              {photos.length} foto(s) selecionada(s). O envio precisa de internet.
+            </p>
+          ) : null}
         </div>
         <button
           type="submit"

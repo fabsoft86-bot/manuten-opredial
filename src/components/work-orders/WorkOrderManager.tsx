@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { TenantSelector } from '../TenantSelector';
 import { WorkOrderForm } from './WorkOrderForm';
+import { WorkOrderPhotos } from './WorkOrderPhotos';
 import { categoryLabels } from '../../core/catalog/maintenance';
 import { formatDueDate } from '../../core/utils/date';
 import { useTenantContext, type TenantRole } from '../../contexts/TenantContext';
@@ -18,6 +19,7 @@ import {
   syncPendingProperties,
   syncPendingWorkOrders,
 } from '../../services/syncService';
+import { uploadPhoto } from '../../services/workOrderPhotos';
 import type {
   LocalProperty,
   LocalWorkOrderDraft,
@@ -96,6 +98,7 @@ export function WorkOrderManager() {
   const [isOnline, setIsOnline] = useState(false);
   const syncInFlightRef = useRef<{ tenantId: string; promise: Promise<void> } | null>(null);
   const [dataError, setDataError] = useState<string | null>(null);
+  const [photoNotice, setPhotoNotice] = useState<string | null>(null);
   const [newOrderPropertyId, setNewOrderPropertyId] = useState('');
   const [propertyForm, setPropertyForm] = useState({ name: '', address: '' });
   const [isCreatingProperty, setIsCreatingProperty] = useState(false);
@@ -407,6 +410,42 @@ export function WorkOrderManager() {
     }
   };
 
+  const handleCreated = async (newOrder: LocalWorkOrderDraft, photos: File[]) => {
+    setWorkOrders((current) => [newOrder, ...current]);
+    setPhotoNotice(null);
+    if (photos.length === 0) return;
+
+    const attachLater =
+      `A ordem "${newOrder.title}" foi salva, mas as fotos não foram enviadas. ` +
+      'Quando houver internet, sincronize e use o botão "Fotos" da ordem.';
+
+    if (!navigator.onLine) {
+      setPhotoNotice(attachLater);
+      return;
+    }
+
+    setPhotoNotice('Enviando fotos...');
+    try {
+      // A OS precisa existir no servidor antes das fotos. Falha em outro item não impede.
+      await synchronizeTenant(newOrder.tenant_id).catch(() => undefined);
+      const items = await workOrderRepository.getWorkOrders(newOrder.tenant_id);
+      setWorkOrders(items);
+      if (items.find((item) => item.id === newOrder.id)?.sync_status !== 'synced') {
+        setPhotoNotice(attachLater);
+        return;
+      }
+
+      for (const photo of photos) {
+        await uploadPhoto(newOrder.tenant_id, newOrder.id, 'before', photo);
+      }
+      setPhotoNotice(null);
+    } catch (error) {
+      setPhotoNotice(
+        `${attachLater} Detalhe: ${error instanceof Error ? error.message : 'erro desconhecido'}`,
+      );
+    }
+  };
+
   const handleLogout = async () => {
     clearIdentity();
     // Sem rede, encerra só a sessão local (o logout global exigiria o servidor).
@@ -627,6 +666,12 @@ export function WorkOrderManager() {
         {dataError ? (
           <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
             {dataError} As ordens locais foram mantidas.
+          </div>
+        ) : null}
+
+        {photoNotice ? (
+          <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
+            {photoNotice}
           </div>
         ) : null}
 
@@ -1065,6 +1110,15 @@ export function WorkOrderManager() {
                         </div>
                       </div>
                     )}
+                    {tenant_id ? (
+                      <WorkOrderPhotos
+                        tenantId={tenant_id}
+                        workOrderId={item.id}
+                        canManage={canManageWorkOrders}
+                        isOnline={isOnline}
+                        isPendingCreation={item.sync_status === 'pending_created'}
+                      />
+                    ) : null}
                     <div className="mt-3 flex items-center justify-between text-xs text-slate-400">
                       <select
                         aria-label={`Status de ${item.title}`}
@@ -1101,7 +1155,7 @@ export function WorkOrderManager() {
               properties={properties}
               propertyId={newOrderPropertyId}
               onPropertyIdChange={setNewOrderPropertyId}
-              onCreated={(newOrder) => setWorkOrders((current) => [newOrder, ...current])}
+              onCreated={(newOrder, photos) => void handleCreated(newOrder, photos)}
               onError={setDataError}
             />
             </aside>
