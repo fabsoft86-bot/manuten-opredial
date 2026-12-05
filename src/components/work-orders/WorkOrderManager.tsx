@@ -5,6 +5,10 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { TenantSelector } from '../TenantSelector';
+import { WorkOrderForm } from './WorkOrderForm';
+import { WorkOrderPhotos } from './WorkOrderPhotos';
+import { categoryLabels } from '../../core/catalog/maintenance';
+import { formatDueDate } from '../../core/utils/date';
 import { useTenantContext, type TenantRole } from '../../contexts/TenantContext';
 import { clearIdentity } from '../../lib/offlineIdentity';
 import { supabase } from '../../lib/supabase/client';
@@ -15,6 +19,7 @@ import {
   syncPendingProperties,
   syncPendingWorkOrders,
 } from '../../services/syncService';
+import { uploadPhoto } from '../../services/workOrderPhotos';
 import type {
   LocalProperty,
   LocalWorkOrderDraft,
@@ -93,12 +98,9 @@ export function WorkOrderManager() {
   const [isOnline, setIsOnline] = useState(false);
   const syncInFlightRef = useRef<{ tenantId: string; promise: Promise<void> } | null>(null);
   const [dataError, setDataError] = useState<string | null>(null);
-  const [form, setForm] = useState({
-    property_id: '',
-    title: '',
-    description: '',
-    priority: 'normal' as WorkOrderPriority,
-  });
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [photoNotice, setPhotoNotice] = useState<string | null>(null);
+  const [newOrderPropertyId, setNewOrderPropertyId] = useState('');
   const [propertyForm, setPropertyForm] = useState({ name: '', address: '' });
   const [isCreatingProperty, setIsCreatingProperty] = useState(false);
   const [editingPropertyId, setEditingPropertyId] = useState<string | null>(null);
@@ -110,6 +112,8 @@ export function WorkOrderManager() {
     title: '',
     description: '',
     priority: 'normal' as WorkOrderPriority,
+    assignee_name: '',
+    due_date: '',
   });
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<WorkOrderStatus | 'all'>('all');
@@ -260,30 +264,6 @@ export function WorkOrderManager() {
     };
   }, [tenant_id]);
 
-  const handleCreate = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!canManageWorkOrders || !form.title.trim() || !tenant_id) return;
-
-    try {
-      const newOrder = await workOrderRepository.createWorkOrder({
-        tenant_id,
-        property_id: form.property_id || null,
-        title: form.title.trim(),
-        description: form.description.trim() || null,
-        status: 'open',
-        priority: form.priority,
-      });
-
-      setForm({ property_id: '', title: '', description: '', priority: 'normal' });
-      setWorkOrders((current) => [newOrder, ...current]);
-      setDataError(null);
-    } catch (error) {
-      setDataError(
-        error instanceof Error ? error.message : 'Não foi possível salvar a ordem localmente.',
-      );
-    }
-  };
-
   const handleCreateProperty = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!canManageProperties || !tenant_id || !propertyForm.name.trim()) return;
@@ -302,7 +282,7 @@ export function WorkOrderManager() {
         );
         return { tenantId: tenant_id, items };
       });
-      setForm((current) => ({ ...current, property_id: property.id }));
+      setNewOrderPropertyId(property.id);
       setPropertyForm({ name: '', address: '' });
       setDataError(null);
     } catch (error) {
@@ -379,6 +359,8 @@ export function WorkOrderManager() {
       title: workOrder.title,
       description: workOrder.description ?? '',
       priority: workOrder.priority,
+      assignee_name: workOrder.assignee_name ?? '',
+      due_date: workOrder.due_date ?? '',
     });
   };
 
@@ -395,6 +377,8 @@ export function WorkOrderManager() {
         title: editForm.title.trim(),
         description: editForm.description.trim() || null,
         priority: editForm.priority,
+        assignee_name: editForm.assignee_name.trim() || null,
+        due_date: editForm.due_date || null,
       });
       if (!updatedOrder) {
         throw new Error('Ordem de serviço não encontrada no armazenamento local.');
@@ -423,6 +407,42 @@ export function WorkOrderManager() {
     } catch (error) {
       setDataError(
         error instanceof Error ? error.message : 'Falha ao sincronizar as ordens com o Supabase.',
+      );
+    }
+  };
+
+  const handleCreated = async (newOrder: LocalWorkOrderDraft, photos: File[]) => {
+    setWorkOrders((current) => [newOrder, ...current]);
+    setPhotoNotice(null);
+    if (photos.length === 0) return;
+
+    const attachLater =
+      `A ordem "${newOrder.title}" foi salva, mas as fotos não foram enviadas. ` +
+      'Quando houver internet, sincronize e use o botão "Fotos" da ordem.';
+
+    if (!navigator.onLine) {
+      setPhotoNotice(attachLater);
+      return;
+    }
+
+    setPhotoNotice('Enviando fotos...');
+    try {
+      // A OS precisa existir no servidor antes das fotos. Falha em outro item não impede.
+      await synchronizeTenant(newOrder.tenant_id).catch(() => undefined);
+      const items = await workOrderRepository.getWorkOrders(newOrder.tenant_id);
+      setWorkOrders(items);
+      if (items.find((item) => item.id === newOrder.id)?.sync_status !== 'synced') {
+        setPhotoNotice(attachLater);
+        return;
+      }
+
+      for (const photo of photos) {
+        await uploadPhoto(newOrder.tenant_id, newOrder.id, 'before', photo);
+      }
+      setPhotoNotice(null);
+    } catch (error) {
+      setPhotoNotice(
+        `${attachLater} Detalhe: ${error instanceof Error ? error.message : 'erro desconhecido'}`,
       );
     }
   };
@@ -526,6 +546,9 @@ export function WorkOrderManager() {
       'Endereço',
       'Criada em',
       'Atualizada em',
+      'Categoria',
+      'Responsável',
+      'Prazo',
     ];
     const records = visibleWorkOrders.map((workOrder) => {
       const property = workOrder.property_id
@@ -541,6 +564,9 @@ export function WorkOrderManager() {
         property?.address ?? '',
         new Date(workOrder.created_at).toLocaleString('pt-BR'),
         new Date(workOrder.updated_at).toLocaleString('pt-BR'),
+        workOrder.category ? categoryLabels[workOrder.category] : '',
+        workOrder.assignee_name ?? '',
+        formatDueDate(workOrder.due_date),
       ];
     });
     const csvRows = [headers, ...records].map((record) =>
@@ -570,6 +596,15 @@ export function WorkOrderManager() {
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
+              {canManageWorkOrders ? (
+                <button
+                  type="button"
+                  onClick={() => setIsFormOpen(true)}
+                  className="w-full rounded-xl bg-violet-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-400 sm:w-auto"
+                >
+                  Novo chamado
+                </button>
+              ) : null}
               <TenantSelector tenants={tenants} />
               {user ? (
                 <div className="min-w-0 px-1 text-right">
@@ -641,6 +676,12 @@ export function WorkOrderManager() {
         {dataError ? (
           <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
             {dataError} As ordens locais foram mantidas.
+          </div>
+        ) : null}
+
+        {photoNotice ? (
+          <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
+            {photoNotice}
           </div>
         ) : null}
 
@@ -811,7 +852,7 @@ export function WorkOrderManager() {
           </div>
         </section>
 
-        <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
+        <div className="grid gap-6">
           <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 shadow-lg shadow-slate-950/30">
             <div className="mb-4 space-y-3">
               <div className="flex items-center justify-between">
@@ -987,6 +1028,35 @@ export function WorkOrderManager() {
                             ))}
                           </select>
                         </div>
+                        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px]">
+                          <div>
+                            <label htmlFor={`edit-assignee-${item.id}`} className="mb-1.5 block text-sm text-slate-300">
+                              Responsável
+                            </label>
+                            <input
+                              id={`edit-assignee-${item.id}`}
+                              value={editForm.assignee_name}
+                              onChange={(event) =>
+                                setEditForm((current) => ({ ...current, assignee_name: event.target.value }))
+                              }
+                              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none focus:border-cyan-400"
+                            />
+                          </div>
+                          <div>
+                            <label htmlFor={`edit-due-date-${item.id}`} className="mb-1.5 block text-sm text-slate-300">
+                              Prazo
+                            </label>
+                            <input
+                              id={`edit-due-date-${item.id}`}
+                              type="date"
+                              value={editForm.due_date}
+                              onChange={(event) =>
+                                setEditForm((current) => ({ ...current, due_date: event.target.value }))
+                              }
+                              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none [color-scheme:dark] focus:border-cyan-400"
+                            />
+                          </div>
+                        </div>
                         <div className="flex flex-wrap gap-2">
                           <button
                             type="submit"
@@ -1018,6 +1088,17 @@ export function WorkOrderManager() {
                               Imóvel: {propertyById.get(item.property_id)?.name}
                             </p>
                           ) : null}
+                          {item.category || item.assignee_name || item.due_date ? (
+                            <p className="text-xs text-slate-400">
+                              {[
+                                item.category ? `Categoria: ${categoryLabels[item.category]}` : null,
+                                item.assignee_name ? `Responsável: ${item.assignee_name}` : null,
+                                item.due_date ? `Prazo: ${formatDueDate(item.due_date)}` : null,
+                              ]
+                                .filter(Boolean)
+                                .join(' • ')}
+                            </p>
+                          ) : null}
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                           <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide ${syncStyles[item.sync_status]}`}>
@@ -1039,6 +1120,15 @@ export function WorkOrderManager() {
                         </div>
                       </div>
                     )}
+                    {tenant_id ? (
+                      <WorkOrderPhotos
+                        tenantId={tenant_id}
+                        workOrderId={item.id}
+                        canManage={canManageWorkOrders}
+                        isOnline={isOnline}
+                        isPendingCreation={item.sync_status === 'pending_created'}
+                      />
+                    ) : null}
                     <div className="mt-3 flex items-center justify-between text-xs text-slate-400">
                       <select
                         aria-label={`Status de ${item.title}`}
@@ -1068,84 +1158,34 @@ export function WorkOrderManager() {
             )}
           </section>
 
-          {canManageWorkOrders ? (
-            <aside className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 shadow-lg shadow-slate-950/30">
-            <h2 className="mb-4 text-xl font-semibold text-white">Nova Ordem de Serviço</h2>
-            <form onSubmit={handleCreate} className="space-y-4">
-              <div>
-                <label htmlFor="property-id" className="mb-1.5 block text-sm text-slate-300">
-                  Imóvel
-                </label>
-                <select
-                  id="property-id"
-                  value={form.property_id}
-                  onChange={(event) =>
-                    setForm((current) => ({ ...current, property_id: event.target.value }))
-                  }
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white outline-none transition focus:border-cyan-400"
-                >
-                  <option value="">Sem imóvel vinculado</option>
-                  {properties.map((property) => (
-                    <option key={property.id} value={property.id}>
-                      {property.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="title" className="mb-1.5 block text-sm text-slate-300">Título</label>
-                <input
-                  id="title"
-                  value={form.title}
-                  onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))}
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white outline-none ring-0 transition focus:border-cyan-400"
-                  placeholder="Ex: Vala de drenagem entupida"
-                />
-              </div>
-              <div>
-                <label htmlFor="description" className="mb-1.5 block text-sm text-slate-300">Descrição</label>
-                <textarea
-                  id="description"
-                  value={form.description}
-                  onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))}
-                  rows={4}
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white outline-none transition focus:border-cyan-400"
-                  placeholder="Descreva o problema encontrado..."
-                />
-              </div>
-              <div>
-                <label htmlFor="priority" className="mb-1.5 block text-sm text-slate-300">Prioridade</label>
-                <select
-                  id="priority"
-                  value={form.priority}
-                  onChange={(event) => setForm((current) => ({
-                    ...current,
-                    priority: event.target.value as WorkOrderPriority,
-                  }))}
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white outline-none transition focus:border-cyan-400"
-                >
-                  <option value="low">Baixa</option>
-                  <option value="normal">Normal</option>
-                  <option value="high">Alta</option>
-                  <option value="urgent">Urgente</option>
-                </select>
-              </div>
-              <button
-                type="submit"
-                disabled={!tenant_id}
-                className="w-full rounded-xl bg-violet-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-400 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400"
-              >
-                {tenant_id ? 'Criar Ordem de Serviço' : 'Aguardando tenant'}
-              </button>
-            </form>
-            </aside>
-          ) : (
+          {canManageWorkOrders ? null : (
             <aside className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 text-sm text-slate-400">
               Seu perfil permite consultar as ordens, mas não criá-las nem editá-las.
             </aside>
           )}
         </div>
       </div>
+
+      {canManageWorkOrders ? (
+        // Fica montado quando fechado, para não perder as respostas.
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Novo chamado"
+          hidden={!isFormOpen}
+          className="fixed inset-0 z-50 overflow-y-auto bg-slate-950"
+        >
+          <WorkOrderForm
+            tenantId={tenant_id}
+            properties={properties}
+            propertyId={newOrderPropertyId}
+            onPropertyIdChange={setNewOrderPropertyId}
+            onCreated={(newOrder, photos) => void handleCreated(newOrder, photos)}
+            onError={setDataError}
+            onClose={() => setIsFormOpen(false)}
+          />
+        </div>
+      ) : null}
     </main>
   );
 }

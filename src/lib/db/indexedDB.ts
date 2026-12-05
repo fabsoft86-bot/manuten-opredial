@@ -35,6 +35,18 @@ class FixProDB extends Dexie {
           property.last_modified ??= property.created_at;
         });
       });
+
+    // v4: detalhes do chamado guiado. Não mudam índices; só preenchem null.
+    this.version(4)
+      .stores({})
+      .upgrade(async (transaction) => {
+        await transaction.table('work_orders').toCollection().modify((workOrder) => {
+          workOrder.category ??= null;
+          workOrder.guided ??= null;
+          workOrder.assignee_name ??= null;
+          workOrder.due_date ??= null;
+        });
+      });
   }
 }
 

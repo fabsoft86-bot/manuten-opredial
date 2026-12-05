@@ -1,7 +1,35 @@
 # HANDOFF — FixPro (Manutenção Predial)
 
 > Documento de passagem entre sessões do Claude Code. **Leia inteiro antes de agir.**
-> Última atualização: 2026-11-27 (fim da pausa: prioridade agora é o piloto com o primeiro cliente). Depois leia **`docs/PORTE_VERSAO_ANTIGA.md`** (o plano em vigor) e `docs/PLANEJAMENTO.md` (revisão r2, arquitetura e roadmap de longo prazo).
+> Última atualização: 2026-12-04. **Leia a seção 0 primeiro.** Contexto anterior: 2026-11-27 (fim da pausa: prioridade agora é o piloto com o primeiro cliente). Depois leia **`docs/PORTE_VERSAO_ANTIGA.md`** (o plano em vigor) e `docs/PLANEJAMENTO.md` (revisão r2, arquitetura e roadmap de longo prazo).
+
+---
+
+## 0. Estado da Sprint 1 (2026-12-04)
+Branch `feat/sprint1-chamado-guiado` (PR #1). **O código da Sprint 1 está escrito**; falta validar e publicar o banco.
+
+**Feito:** Vitest no CI; catálogo e descrição gerada (`src/core/`); `WorkOrderForm`; formulário guiado, checklist, responsável e prazo; fotos online (até 3 por OS no total, "Problema" ou "Depois do serviço", comprimidas no navegador, bucket privado `work-order-media`, tabela `work_order_media`, sem fila offline).
+
+**Formulário em passo a passo (aprovado pelo usuário em 2026-12-04):** "Novo chamado" no topo abre uma tela cheia com uma pergunta por vez (tipo, imóvel se houver mais de um, onde, item, o que aconteceu) e uma tela final (resumo, checklist, foto, "Mais opções"). Onde, item e situação não vêm marcados; só a ação recomendada. Chamado novo sempre tem categoria. A primeira versão, com todos os botões numa tela só, foi achada complicada: preferir telas enxutas.
+
+**Ideia ainda não aprovada:** deixar na tela principal só "Novo chamado" e a lista, levando imóveis e métricas para uma área do gestor.
+
+**Teste na tela sem tocar no banco oficial:** `supabase start`, criar usuário no banco local e rodar `npm run build && npm start -- -p 3001` com `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_ANON_KEY` do `supabase status`. Refaça o build depois, porque essas variáveis ficam gravadas nele.
+
+**Verificado em 2026-12-04:** `tsc`, lint, 38 testes Vitest, build, 33 testes pgTAP, `db lint` e envio/link/exclusão pela API de Storage local com dois clientes.
+
+**Não confirmado:** o roteiro completo no navegador (botão "Fotos", limite de fotos, caso offline) e foto em celular real (inclusive iPhone).
+
+**Banco oficial atualizado em 2026-12-04:** histórico de 001–004 corrigido com `migration repair`, e `db push` das duas migrations novas (estrutura conferida por dump). Backup dos dados anterior ao push: `../backup-fixpro/dados-antes-sprint1.sql` (fora do repositório). Com a CLI 3.5.0, `migration list` e `db push` usam o banco **local** por padrão: passe `--linked` (ou `--remote`) para o oficial.
+
+**Falta:**
+1. Testar com o projeto oficial (`npm run dev`): criar chamado com foto, offline com foto (deve avisar), anexar e excluir pelo botão "Fotos", quarta foto.
+2. Push dos commits e merge do PR #1.
+3. Sprint 2 (`docs/PORTE_VERSAO_ANTIGA.md`).
+
+**Vercel (decisão do usuário em 2026-12-04):** abandonar os 6 projetos antigos, desconectando o repositório; os erros de Preview eram falta das variáveis do Supabase. Hospedagem nova será criada do zero depois, de preferência já resolvendo o G5 (uso comercial permitido).
+
+**Limitação conhecida:** apagar uma OS direto no banco remove as linhas das fotos, mas não os arquivos do Storage (o app não apaga OS).
 
 ---
 

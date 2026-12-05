@@ -5,10 +5,16 @@ import {
 
 import type { WorkOrder, WorkOrderPriority, WorkOrderStatus } from '../types/database';
 
+type WorkOrderDetails = Pick<
+  LocalWorkOrderDraft,
+  'category' | 'guided' | 'assignee_name' | 'due_date'
+>;
+
 export type WorkOrderCreateInput = Pick<
   LocalWorkOrderDraft,
   'tenant_id' | 'property_id' | 'title' | 'description' | 'status' | 'priority'
-> & {
+> &
+  Partial<WorkOrderDetails> & {
   id?: string;
   created_at?: string;
   updated_at?: string;
@@ -17,7 +23,13 @@ export type WorkOrderCreateInput = Pick<
 export type WorkOrderUpdateInput = Partial<
   Pick<
     LocalWorkOrderDraft,
-    'tenant_id' | 'property_id' | 'title' | 'description' | 'status' | 'priority'
+    | 'tenant_id'
+    | 'property_id'
+    | 'title'
+    | 'description'
+    | 'status'
+    | 'priority'
+    | keyof WorkOrderDetails
   >
 > & {
   updated_at?: string;
@@ -51,6 +63,10 @@ async function createWorkOrder(
     description: data.description ?? null,
     status: data.status,
     priority: data.priority,
+    category: data.category ?? null,
+    guided: data.guided ?? null,
+    assignee_name: data.assignee_name ?? null,
+    due_date: data.due_date ?? null,
     created_at: data.created_at ?? now,
     updated_at: data.updated_at ?? now,
     sync_status: 'pending_created',

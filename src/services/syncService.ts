@@ -9,6 +9,17 @@ import {
   workOrdersTable,
   type LocalWorkOrderDraft,
 } from '../lib/db/indexedDB';
+import {
+  BASE_COLUMNS,
+  FULL_COLUMNS,
+  MISSING_MIGRATION_MESSAGE,
+  fromRemoteRow,
+  hasDetails,
+  isMissingColumnError,
+  toBasePayload,
+  toFullPayload,
+  type RemoteWorkOrderRow,
+} from './workOrderRemote';
 
 export type RemoteSyncHandler = (workOrder: LocalWorkOrderDraft) => Promise<void>;
 
@@ -42,25 +53,38 @@ export async function syncPendingProperties(tenantId: string): Promise<void> {
   }
 }
 
-export async function pullRemoteWorkOrders(tenantId: string): Promise<void> {
-  const { data, error } = await supabase
-    .from('work_orders')
-    .select('id, tenant_id, property_id, title, description, status, priority, created_at, updated_at')
-    .eq('tenant_id', tenantId)
-    .order('updated_at', { ascending: false });
+async function fetchRemoteWorkOrders(tenantId: string): Promise<RemoteWorkOrderRow[]> {
+  const select = (columns: string) =>
+    supabase
+      .from('work_orders')
+      .select(columns)
+      .eq('tenant_id', tenantId)
+      .order('updated_at', { ascending: false });
 
-  if (error) {
-    throw new Error(`Falha ao carregar ordens do Supabase: ${error.message}`);
+  let result = await select(FULL_COLUMNS);
+  // Banco ainda sem a migration de detalhes: busca só as colunas antigas.
+  if (result.error && isMissingColumnError(result.error)) {
+    result = await select(BASE_COLUMNS);
   }
+
+  if (result.error) {
+    throw new Error(`Falha ao carregar ordens do Supabase: ${result.error.message}`);
+  }
+
+  return (result.data ?? []) as unknown as RemoteWorkOrderRow[];
+}
+
+export async function pullRemoteWorkOrders(tenantId: string): Promise<void> {
+  const data = await fetchRemoteWorkOrders(tenantId);
 
   await pruneSyncedRecords(
     'work_orders',
     tenantId,
-    (data ?? []).map((remoteOrder) => remoteOrder.id),
+    data.map((remoteOrder) => remoteOrder.id),
   );
 
   await db.transaction('rw', workOrdersTable, async () => {
-    for (const remoteOrder of data ?? []) {
+    for (const remoteOrder of data) {
       const localOrder = await workOrdersTable.get(remoteOrder.id);
 
       if (localOrder && localOrder.sync_status !== 'synced') {
@@ -68,7 +92,7 @@ export async function pullRemoteWorkOrders(tenantId: string): Promise<void> {
       }
 
       await workOrdersTable.put({
-        ...remoteOrder,
+        ...fromRemoteRow(remoteOrder, localOrder),
         sync_status: 'synced',
         last_modified: remoteOrder.updated_at,
       });
@@ -77,21 +101,19 @@ export async function pullRemoteWorkOrders(tenantId: string): Promise<void> {
 }
 
 async function defaultRemoteSyncHandler(workOrder: LocalWorkOrderDraft): Promise<void> {
-  const safePayload = {
-    id: workOrder.id,
-    tenant_id: workOrder.tenant_id,
-    property_id: workOrder.property_id,
-    title: workOrder.title,
-    description: workOrder.description,
-    status: workOrder.status,
-    priority: workOrder.priority,
-    created_at: workOrder.created_at,
-    updated_at: workOrder.updated_at,
-  };
+  let { error } = await supabase
+    .from('work_orders')
+    .upsert(toFullPayload(workOrder), { onConflict: 'id' });
 
-  const { error } = await supabase.from('work_orders').upsert(safePayload, {
-    onConflict: 'id',
-  });
+  if (error && isMissingColumnError(error)) {
+    // Enviar sem os detalhes marcaria a ordem como sincronizada e os perderia.
+    if (hasDetails(workOrder)) {
+      throw new Error(MISSING_MIGRATION_MESSAGE);
+    }
+    ({ error } = await supabase
+      .from('work_orders')
+      .upsert(toBasePayload(workOrder), { onConflict: 'id' }));
+  }
 
   if (error) {
     throw new Error(`Falha ao sincronizar com o Supabase: ${error.message}`);
