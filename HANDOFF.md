@@ -20,11 +20,12 @@ Branch `feat/sprint1-chamado-guiado` (PR #1). **O código da Sprint 1 está escr
 
 **Não confirmado:** o roteiro completo no navegador (botão "Fotos", limite de fotos, caso offline) e foto em celular real (inclusive iPhone).
 
+**Banco oficial atualizado em 2026-12-04:** histórico de 001–004 corrigido com `migration repair`, e `db push` das duas migrations novas (estrutura conferida por dump). Backup dos dados anterior ao push: `../backup-fixpro/dados-antes-sprint1.sql` (fora do repositório). Com a CLI 3.5.0, `migration list` e `db push` usam o banco **local** por padrão: passe `--linked` (ou `--remote`) para o oficial.
+
 **Falta:**
-1. O usuário rodar `npx supabase login`, `npx supabase link --project-ref gofinznitroahbspsrqn` e `npx supabase migration list`, e conferir o resultado **antes** do push. Se 001–004 não estiverem no histórico remoto: `migration repair --status applied`.
-2. `npx supabase db push` (leva as duas migrations novas: detalhes e fotos).
-3. Testar no navegador: criar OS com foto online; criar offline com foto (deve avisar); anexar e excluir pelo botão "Fotos"; quarta foto.
-4. Merge do PR #1.
+1. Testar com o projeto oficial (`npm run dev`): criar chamado com foto, offline com foto (deve avisar), anexar e excluir pelo botão "Fotos", quarta foto.
+2. Push dos commits e merge do PR #1.
+3. Sprint 2 (`docs/PORTE_VERSAO_ANTIGA.md`).
 
 **Limitação conhecida:** apagar uma OS direto no banco remove as linhas das fotos, mas não os arquivos do Storage (o app não apaga OS).
 
