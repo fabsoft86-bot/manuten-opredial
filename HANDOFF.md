@@ -8,7 +8,7 @@
 ## 0. Onde paramos (fim de 2026-12-04)
 **Sprint 1 concluída:** PR #1 juntado na `main` e CI verde. Banco oficial atualizado. Branch atual para o próximo trabalho: `feat/sprint2-piloto` (criada a partir da `main`).
 
-**Perguntar ao retomar:** o usuário não confirmou os testes no app oficial de chamado com foto, botão "Fotos", modo offline e largura 375 (possível rolagem horizontal vista numa janela estreita com o DevTools aberto).
+**Teste do usuário (2026-12-04):** testou o app e informou que está tudo funcionando. Celular real continua pendente (Sprint 2).
 
 **Sprint 2, na ordem sugerida:**
 1. Trocar a senha fraca do usuário no Supabase oficial (o usuário faz).
@@ -35,7 +35,7 @@ Branch `feat/sprint1-chamado-guiado` (PR #1, já juntado na `main`).
 
 **Verificado em 2026-12-04:** `tsc`, lint, 38 testes Vitest, build, 33 testes pgTAP, `db lint` e envio/link/exclusão pela API de Storage local com dois clientes.
 
-**Não confirmado:** o roteiro completo no navegador (botão "Fotos", limite de fotos, caso offline) e foto em celular real (inclusive iPhone).
+**Teste no navegador:** o usuário informou que está tudo funcionando. **Não testado:** foto em celular real (inclusive iPhone).
 
 **Banco oficial atualizado em 2026-12-04:** histórico de 001–004 corrigido com `migration repair`, e `db push` das duas migrations novas (estrutura conferida por dump). Backup dos dados anterior ao push: `../backup-fixpro/dados-antes-sprint1.sql` (fora do repositório). Com a CLI 3.5.0, `migration list` e `db push` usam o banco **local** por padrão: passe `--linked` (ou `--remote`) para o oficial.
 
