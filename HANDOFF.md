@@ -27,6 +27,8 @@ Branch `feat/sprint1-chamado-guiado` (PR #1). **O código da Sprint 1 está escr
 2. Push dos commits e merge do PR #1.
 3. Sprint 2 (`docs/PORTE_VERSAO_ANTIGA.md`).
 
+**Vercel (decisão do usuário em 2026-12-04):** abandonar os 6 projetos antigos, desconectando o repositório; os erros de Preview eram falta das variáveis do Supabase. Hospedagem nova será criada do zero depois, de preferência já resolvendo o G5 (uso comercial permitido).
+
 **Limitação conhecida:** apagar uma OS direto no banco remove as linhas das fotos, mas não os arquivos do Storage (o app não apaga OS).
 
 ---
