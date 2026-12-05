@@ -5,14 +5,31 @@
 
 ---
 
-## 0. Estado da Sprint 1 (2026-12-04)
-Branch `feat/sprint1-chamado-guiado` (PR #1). **O código da Sprint 1 está escrito**; falta validar e publicar o banco.
+## 0. Onde paramos (fim de 2026-12-04)
+**Sprint 1 concluída:** PR #1 juntado na `main` e CI verde. Banco oficial atualizado. Branch atual para o próximo trabalho: `feat/sprint2-piloto` (criada a partir da `main`).
+
+**Perguntar ao retomar:** o usuário não confirmou os testes no app oficial de chamado com foto, botão "Fotos", modo offline e largura 375 (possível rolagem horizontal vista numa janela estreita com o DevTools aberto).
+
+**Sprint 2, na ordem sugerida:**
+1. Trocar a senha fraca do usuário no Supabase oficial (o usuário faz).
+2. Hospedagem nova, gratuita e que permita uso comercial (G5). Os projetos da Vercel foram abandonados; falta confirmar se o usuário removeu o acesso do app Vercel ao repositório.
+3. Teste no celular, instalando o app.
+4. Backup semanal do banco.
+5. Termo simples de uso e privacidade.
+6. Contas do piloto.
+
+**Do usuário, em paralelo:** listar 5 contatos de condomínios e marcar a primeira conversa.
+
+---
+
+## 0b. Registro da Sprint 1 (2026-12-04)
+Branch `feat/sprint1-chamado-guiado` (PR #1, já juntado na `main`).
 
 **Feito:** Vitest no CI; catálogo e descrição gerada (`src/core/`); `WorkOrderForm`; formulário guiado, checklist, responsável e prazo; fotos online (até 3 por OS no total, "Problema" ou "Depois do serviço", comprimidas no navegador, bucket privado `work-order-media`, tabela `work_order_media`, sem fila offline).
 
 **Formulário em passo a passo (aprovado pelo usuário em 2026-12-04):** "Novo chamado" no topo abre uma tela cheia com uma pergunta por vez (tipo, imóvel se houver mais de um, onde, item, o que aconteceu) e uma tela final (resumo, checklist, foto, "Mais opções"). Onde, item e situação não vêm marcados; só a ação recomendada. Chamado novo sempre tem categoria. A primeira versão, com todos os botões numa tela só, foi achada complicada: preferir telas enxutas.
 
-**Ideia ainda não aprovada:** deixar na tela principal só "Novo chamado" e a lista, levando imóveis e métricas para uma área do gestor.
+**Ideia ainda não aprovada (tela principal):** deixar na tela principal só "Novo chamado" e a lista, levando imóveis e métricas para uma área do gestor.
 
 **Teste na tela sem tocar no banco oficial:** `supabase start`, criar usuário no banco local e rodar `npm run build && npm start -- -p 3001` com `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_ANON_KEY` do `supabase status`. Refaça o build depois, porque essas variáveis ficam gravadas nele.
 
@@ -21,11 +38,6 @@ Branch `feat/sprint1-chamado-guiado` (PR #1). **O código da Sprint 1 está escr
 **Não confirmado:** o roteiro completo no navegador (botão "Fotos", limite de fotos, caso offline) e foto em celular real (inclusive iPhone).
 
 **Banco oficial atualizado em 2026-12-04:** histórico de 001–004 corrigido com `migration repair`, e `db push` das duas migrations novas (estrutura conferida por dump). Backup dos dados anterior ao push: `../backup-fixpro/dados-antes-sprint1.sql` (fora do repositório). Com a CLI 3.5.0, `migration list` e `db push` usam o banco **local** por padrão: passe `--linked` (ou `--remote`) para o oficial.
-
-**Falta:**
-1. Testar com o projeto oficial (`npm run dev`): criar chamado com foto, offline com foto (deve avisar), anexar e excluir pelo botão "Fotos", quarta foto.
-2. Push dos commits e merge do PR #1.
-3. Sprint 2 (`docs/PORTE_VERSAO_ANTIGA.md`).
 
 **Vercel (decisão do usuário em 2026-12-04):** abandonar os 6 projetos antigos, desconectando o repositório; os erros de Preview eram falta das variáveis do Supabase. Hospedagem nova será criada do zero depois, de preferência já resolvendo o G5 (uso comercial permitido).
 
